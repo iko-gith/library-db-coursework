@@ -1,19 +1,8 @@
 import bcrypt
 from sqlalchemy.orm import Session
-from src.models import Base
+from src.models import Base, AppUser
 from sqlalchemy import Column, Integer, String, ForeignKey
-
-class AppUser(Base):
-    """Учетная запись пользователя"""
-    __tablename__ = 'app_user'
-
-    id            = Column(Integer, primary_key=True, autoincrement=True)
-    username      = Column(String(100), unique=True, nullable=False)
-    password_hash = Column(String(255), nullable=False)
-    role          = Column(String(50), nullable=False)  # 'admin', 'librarian', 'reader'
-    employee_id   = Column(Integer, ForeignKey('employee.id', ondelete='CASCADE'), nullable=True)
-    reader_id     = Column(Integer, ForeignKey('reader.id', ondelete='CASCADE'), nullable=True)
-
+from typing import Optional
 
 def hash_password(plain_password: str) -> str:
     """Хэширование пароля"""

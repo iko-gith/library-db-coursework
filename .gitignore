@@ -19,3 +19,6 @@ backups/*.dump
 .~lock.*#
 *.swp
 *.swo
+backups/*.dump
+backups/*.log
+!backups/.gitkeep
