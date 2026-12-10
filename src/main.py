@@ -66,7 +66,7 @@ def run_cli() -> None:
                 query = input("Строка поиска (Enter - все): ").strip() or None
                 items = service.list_editions(search=query)
                 for item in items:
-                    print(f"  #{item['id']}: {item['title']} ({item['year']})")
+                    print(f"  #{item['id']}: {item['title']} ({item['publish_year']})")
                 if not items:
                     print("  Ничего не найдено.")
             elif action == "2":

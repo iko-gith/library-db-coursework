@@ -15,10 +15,9 @@ backups/*.dump
 *.swp
 *.swo
 .DS_Store
-.env
 .~lock.*#
-*.swp
-*.swo
 backups/*.dump
 backups/*.log
 !backups/.gitkeep
+*.json
+*.csv
