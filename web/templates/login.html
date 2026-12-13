@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Вход в систему — Библиотека{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 420px; margin: 48px auto;">
+  <h2>Вход в систему</h2>
+  {% if error %}<div class="alert-err">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <div style="margin-bottom: 12px;">
+      <label>Логин<br><input type="text" name="username" required style="width: 100%; box-sizing: border-box;"></label>
+    </div>
+    <div style="margin-bottom: 16px;">
+      <label>Пароль<br><input type="password" name="password" required style="width: 100%; box-sizing: border-box;"></label>
+    </div>
+    <button type="submit" style="width: 100%;">Войти</button>
+  </form>
+</div>
+{% endblock %}

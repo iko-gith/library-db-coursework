@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, Numeric, ForeignKey, CheckConstraint, Text
+from sqlalchemy import Column, Integer, String, Date, Numeric, ForeignKey, CheckConstraint, Text, Boolean
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -201,5 +201,6 @@ class AppUser(Base):
     username      = Column(String(100), unique=True,      nullable=False)
     password_hash = Column(String(255), nullable=False)
     role          = Column(String(50),  nullable=False)
+    is_active     = Column(Boolean,     nullable=False, default=True)
     employee_id   = Column(Integer,     ForeignKey('employee.id', ondelete='CASCADE'), nullable=True)
     reader_id     = Column(Integer,     ForeignKey('reader.id', ondelete='CASCADE'), nullable=True)

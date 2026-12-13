@@ -14,7 +14,7 @@ if str(BASE_DIR) not in sys.path:
     sys.path.append(str(BASE_DIR))
 
 from src import backup, reports
-from src.auth import authenticate_user, check_permission
+from src.auth import authenticate_user, check_permission, hash_password, verify_password
 from src.config import config
 from src.models import (
     AppUser,
@@ -79,6 +79,87 @@ class LibraryService:
         if self.current_user:
             logger.info("Выход из системы: user=%s", self.current_user.get("username"))
         self.current_user = None
+
+    def change_password(
+        self,
+        user_id: int,
+        old_password: str,
+        new_password: str,
+    ) -> dict[str, Any]:
+        user_info = self._require_role(("admin", "librarian", "reader"))
+        if user_info["id"] != user_id and user_info.get("role") != "admin":
+            raise ServiceError("Недостаточно прав для смены пароля другого пользователя")
+        if len(new_password) < 8:
+            raise ServiceError("Новый пароль должен содержать не менее 8 символов")
+        if old_password == new_password:
+            raise ServiceError("Новый пароль должен отличаться от текущего")
+
+        with self.get_session() as session:
+            try:
+                user = session.query(AppUser).filter(AppUser.id == user_id).first()
+                if not user:
+                    raise ServiceError("Пользователь не найден")
+                if not verify_password(old_password, user.password_hash):
+                    raise ServiceError("Текущий пароль указан неверно")
+
+                user.password_hash = hash_password(new_password)
+                session.commit()
+                logger.info("Пароль изменён (user=%s)", user.username)
+            except ServiceError:
+                session.rollback()
+                raise
+            except Exception as exc:
+                session.rollback()
+                raise ServiceError(f"Ошибка при смене пароля: {exc}") from exc
+
+    def list_users(self) -> list[dict[str, Any]]:
+        self._require_role(("admin",))
+        with self.get_session() as session:
+            users = session.query(AppUser).order_by(AppUser.id).all()
+            return [
+                {
+                    "id": u.id,
+                    "username": u.username,
+                    "role": u.role,
+                    "is_active": u.is_active,
+                }
+                for u in users
+            ]
+
+    def set_user_active(self, target_username: str, is_active: bool) -> dict[str, Any]:
+        actor = self._require_role(("admin",))
+        clean_username = target_username.strip()
+        if not clean_username:
+            raise ServiceError("Укажите логин пользователя")
+        if not is_active and clean_username == actor.get("username"):
+            raise ServiceError("Администратор не может заблокировать собственную учётную запись")
+
+        with self.get_session() as session:
+            try:
+                target = session.query(AppUser).filter(AppUser.username == clean_username).first()
+                if not target:
+                    raise ServiceError(f"Пользователь '{clean_username}' не найден")
+
+                target.is_active = bool(is_active)
+                session.commit()
+                status_label = "активирована" if is_active else "заблокирована"
+                logger.info(
+                    "Учётная запись %s (target=%s, by=%s)",
+                    status_label,
+                    target.username,
+                    actor.get("username"),
+                )
+                return {
+                    "user_id": target.id,
+                    "username": target.username,
+                    "is_active": target.is_active,
+                }
+            except ServiceError:
+                session.rollback()
+                raise
+            except Exception as exc:
+                session.rollback()
+                raise ServiceError(f"Ошибка при изменении статуса учётной записи: {exc}") from exc
 
     def _require_role(self, allowed_roles: tuple[str, ...]) -> dict[str, Any]:
         if not self.current_user:

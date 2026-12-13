@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Панель управления — Библиотека{% endblock %}
+{% block content %}
+
+{% if message %}<div class="alert-ok">{{ message }}</div>{% endif %}
+{% if error %}<div class="alert-err">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <h2>Каталог изданий</h2>
+  <form method="get" action="/" class="row">
+    <input type="text" name="search" value="{{ search }}" placeholder="Поиск по названию..." style="min-width: 260px;">
+    <button type="submit">Найти</button>
+    {% if search %}<a href="/">Сбросить</a>{% endif %}
+  </form>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Название</th><th>Год издания</th><th>ID издательства</th></tr>
+    </thead>
+    <tbody>
+      {% for item in editions %}
+      <tr>
+        <td>#{{ item.id }}</td>
+        <td>{{ item.title }}</td>
+        <td>{{ item.publish_year }}</td>
+        <td>{{ item.publisher_id }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">Издания не найдены.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h3>Бронирование</h3>
+    <form method="post" action="/reservations">
+      <div class="row">
+        <input type="text" name="card_number" value="{{ user.card_number or '' }}" placeholder="Читательский билет (CARD-...)" required>
+        <input type="number" name="edition_id" placeholder="ID издания" min="1" required>
+        <input type="number" name="hold_days" value="7" min="1" max="30" style="width: 80px;" title="Дней">
+        <button type="submit">Забронировать</button>
+      </div>
+    </form>
+  </div>
+
+  {% if user.role in ['admin', 'librarian'] %}
+  <div class="card">
+    <h3>Выдача и возврат</h3>
+    <form method="post" action="/loans/issue">
+      <div class="row">
+        <input type="text" name="card_number" placeholder="Читательский билет" required>
+        <input type="text" name="inventory_number" placeholder="Инв. номер (INV-...)" required>
+        <input type="number" name="days" value="14" min="1" style="width: 80px;" title="Срок (дней)">
+        <button type="submit">Выдать</button>
+      </div>
+    </form>
+    <form method="post" action="/loans/return">
+      <div class="row">
+        <input type="number" name="loan_id" placeholder="ID выдачи (loan_id)" min="1" required>
+        <button type="submit" class="secondary">Принять возврат</button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if user.role in ['admin', 'librarian'] %}
+<div class="card">
+  <h3>Отчёты</h3>
+  <form method="post" action="/reports" class="row">
+    <select name="report_key">
+      <option value="debtors">Список должников</option>
+      <option value="popular">Популярные издания</option>
+      <option value="storage">Загруженность хранения</option>
+      <option value="supplies">Поступления по поставщикам</option>
+      <option value="history">История выдач читателя</option>
+    </select>
+    <input type="text" name="card_number" placeholder="Билет (для истории)">
+    <input type="number" name="limit" value="10" min="1" style="width: 80px;" title="Лимит">
+    <button type="submit">Сформировать</button>
+  </form>
+
+  {% if report_result %}
+    <h4>{{ report_result.header.report_name }} ({{ report_result.header.generated_at }})</h4>
+    {% if report_result.data %}
+      <table>
+        <thead>
+          <tr>
+            {% for col in report_result.data[0].keys() %}<th>{{ col }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report_result.data %}
+          <tr>
+            {% for val in row.values() %}<td>{{ val }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>Данные по выбранному отчёту отсутствуют.</p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h3>Безопасность учётной записи</h3>
+  <form method="post" action="/users/password" class="row">
+    <input type="password" name="old_password" placeholder="Текущий пароль" required>
+    <input type="password" name="new_password" placeholder="Новый пароль (от 8 символов)" minlength="8" required>
+    <input type="password" name="confirm_password" placeholder="Повторите новый пароль" minlength="8" required>
+    <button type="submit">Сменить пароль</button>
+  </form>
+</div>
+
+{% if user.role == 'admin' %}
+<div class="card">
+  <h3>Администрирование</h3>
+  <form method="post" action="/backup">
+    <button type="submit">Создать резервную копию БД (pg_dump + ротация)</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Управление учётными записями</h3>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Логин</th><th>Роль</th><th>Статус</th><th>Действие</th></tr>
+    </thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td>#{{ u.id }}</td>
+        <td>{{ u.username }}</td>
+        <td>{{ u.role }}</td>
+        <td>{{ 'Активен' if u.is_active else 'Заблокирован' }}</td>
+        <td>
+          {% if u.username != user.username %}
+          <form method="post" action="/users/status" style="margin:0;">
+            <input type="hidden" name="target_username" value="{{ u.username }}">
+            {% if u.is_active %}
+              <input type="hidden" name="action" value="block">
+              <button type="submit" class="secondary">Заблокировать</button>
+            {% else %}
+              <input type="hidden" name="action" value="unblock">
+              <button type="submit">Разблокировать</button>
+            {% endif %}
+          </form>
+          {% else %}
+            —
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endif %}
+
+{% endblock %}

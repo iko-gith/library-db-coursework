@@ -178,6 +178,7 @@ CREATE TABLE fine (
 );
 CREATE INDEX idx_fine_loan ON fine(loan_id);
 
+DROP TABLE IF EXISTS app_user CASCADE;
 CREATE TABLE app_user (
     id            SERIAL       PRIMARY KEY,
     username      VARCHAR(100) NOT NULL UNIQUE,
@@ -188,6 +189,8 @@ CREATE TABLE app_user (
                   ON DELETE CASCADE,
     reader_id     INT          REFERENCES reader(id) 
                   ON DELETE CASCADE,
+    is_active     BOOLEAN      NOT NULL 
+                  DEFAULT TRUE,
     CONSTRAINT check_user_link CHECK (
         (employee_id IS NOT NULL AND reader_id IS NULL) OR 
         (employee_id IS NULL AND reader_id IS NOT NULL)
