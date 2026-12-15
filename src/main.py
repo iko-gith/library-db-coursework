@@ -87,7 +87,7 @@ def run_cli() -> None:
             elif action == "5" and role in ("admin", "librarian"):
                 print("Отчёты: debtors, popular, storage, supplies, history")
                 r_key = input("Код отчёта: ").strip()
-                fmt = input("Формат (json / csv / none) [json]: ").strip().lower() or "json"
+                fmt = input("Формат (json / csv / xlsx / none) [json]: ").strip().lower() or "json"
                 export_fmt = None if fmt == "none" else fmt
                 if r_key == "history":
                     card = input("Номер читательского билета: ").strip()

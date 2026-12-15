@@ -10,6 +10,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
@@ -185,10 +186,15 @@ def return_loan_route(
         return _render_dashboard(request, service, error=str(exc), status_code=code)
 
 
+ALLOWED_EXPORT_FORMATS = {"json", "csv", "xlsx"}
+REPORTS_DIR = (BASE_DIR / "reports_out").resolve()
+
+
 @app.post("/reports", response_class=HTMLResponse)
 def run_report_route(
     request: Request,
     report_key: str = Form(...),
+    export_format: str = Form("none"),
     card_number: str = Form(""),
     limit: int = Form(10),
 ):
@@ -197,6 +203,14 @@ def run_report_route(
         return RedirectResponse(url="/login", status_code=303)
     try:
         _require_web_role(service, ("admin", "librarian"))
+        fmt_clean = (export_format or "none").strip().lower()
+        if fmt_clean in ("", "none"):
+            target_fmt: str | None = None
+        elif fmt_clean in ALLOWED_EXPORT_FORMATS:
+            target_fmt = fmt_clean
+        else:
+            raise ServiceError(f"Неподдерживаемый формат выгрузки '{export_format}'")
+
         kwargs: dict[str, Any] = {}
         if report_key == "popular":
             kwargs["limit"] = limit
@@ -205,8 +219,23 @@ def run_report_route(
                 raise ServiceError("Для отчёта по истории укажите номер читательского билета")
             kwargs["card_number"] = card_number.strip()
 
-        report_data = service.run_report(report_key=report_key, export_format=None, **kwargs)
-        return _render_dashboard(request, service, report_result=report_data)
+        result = service.run_report(
+            report_key=report_key,
+            export_format=target_fmt,
+            **kwargs,
+        )
+
+        if target_fmt is not None:
+            file_path = Path(str(result)).resolve()
+            if not file_path.is_file() or REPORTS_DIR not in file_path.parents:
+                raise ServiceError("Не удалось подготовить файл отчёта для скачивания")
+            return FileResponse(
+                path=str(file_path),
+                filename=file_path.name,
+                media_type="application/octet-stream",
+            )
+
+        return _render_dashboard(request, service, report_result=result)
     except ServiceError as exc:
         code = 403 if "Недостаточно прав" in str(exc) else 400
         return _render_dashboard(request, service, error=str(exc), status_code=code)

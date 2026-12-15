@@ -7,28 +7,71 @@ from sqlalchemy import create_engine, func, desc, case
 from sqlalchemy.orm import sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+REPORTS_DIR = Path(__file__).resolve().parent.parent / "reports_out"
 sys.path.append(str(BASE_DIR))
 
 from src.config import config
 from src.models import Loan, BookCopy, Edition, Reader, LibraryCard, Fine, Supplier, Supply, StorageLocation
+from openpyxl import Workbook
 
 class LibraryReports:
-    def __init__(self):
-        engine       = create_engine(config.DATABASE_URL)
+    def __init__(self, generated_by: str | None = None):
+        engine = create_engine(config.DATABASE_URL)
         SessionLocal = sessionmaker(bind=engine)
         self.session = SessionLocal()
+        self.generated_by = generated_by or "Неизвестный пользователь"
 
     def close(self):
         self.session.close()
 
-    def _get_header(self, report_name: str, params: dict = None):
+    def _get_header(self, report_name: str, params: dict | None = None):
         return {
-            "report_name":  report_name,
+            "report_name": report_name,
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "parameters":   params or {},
-            "generated_by": "Системный администратор / Библиотекарь"
+            "parameters": params or {},
+            "generated_by": self.generated_by,
         }
 
+    def _format_generated_by(user: dict[str, Any] | None) -> str:
+        if not user:
+            return "Неавторизованный сеанс"
+        username = user.get("username", "unknown")
+        role = user.get("role", "unknown")
+        return f"{username} (роль: {role})"
+
+    def _format_params(self, params: dict | None) -> str:
+        if not params:
+            return "нет"
+        return ", ".join(f"{k}={v}" for k, v in params.items())
+
+    def _export_xlsx(self, report_dict: dict, filename_prefix: str) -> str:
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filepath = REPORTS_DIR / f"{filename_prefix}_{stamp}.xlsx"
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Отчёт"
+
+        header = report_dict.get("header", {})
+        ws.append(["Наименование отчёта", header.get("report_name", "")])
+        ws.append(["Дата и время формирования", header.get("generated_at", "")])
+        ws.append(["Сформировал", header.get("generated_by", "")])
+        ws.append(["Параметры", self._format_params(header.get("parameters"))])
+        ws.append([])
+
+        rows = report_dict.get("data", [])
+        if rows:
+            columns = list(rows[0].keys())
+            ws.append(columns)
+            for row in rows:
+                ws.append([row.get(col) for col in columns])
+        else:
+            ws.append(["Данные отсутствуют"])
+
+        wb.save(filepath)
+        print(f"Отчет сохранен в XLSX: {filepath}")
+        return str(filepath.resolve())
     def report_debtors(self, export_format=None):
         today = datetime.now().date()
         results = (
@@ -161,29 +204,51 @@ class LibraryReports:
         report = {"header": self._get_header("История выдач читателя", {"card_number": card_number}), "data": data}
         return self._export(report, f"reader_history_{card_number}", export_format)
 
-    def _export(self, report_dict, filename_prefix, export_format):
-        if export_format == 'json':
-            filename = f"{filename_prefix}.json"
-            with open(filename, 'w', encoding='utf-8') as f:
-                json.dump(report_dict, f, ensure_ascii=False, indent=4)
-            print(f"Отчет сохранен в JSON: {filename}")
-            return filename
+    def _export(self, report_dict: dict, filename_prefix: str, export_format: str | None):
+        if export_format is None:
+            return report_dict
 
-        elif export_format == 'csv':
-            filename = f"{filename_prefix}.csv"
-            if not report_dict["data"]:
-                print(f"Отчет {filename_prefix} пуст")
-                return None
-            
-            keys = report_dict["data"][0].keys()
-            with open(filename, 'w', newline='', encoding='utf-8-sig') as f:
-                writer = csv.DictWriter(f, fieldnames=keys)
-                writer.writeheader()
-                writer.writerows(report_dict["data"])
-            print(f"Отчет сохранен в CSV: {filename}")
-            return filename
-        
-        return report_dict
+        fmt = export_format.strip().lower()
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        header = report_dict.get("header", {})
+        params_str = self._format_params(header.get("parameters"))
+
+        if fmt == "json":
+            filepath = REPORTS_DIR / f"{filename_prefix}_{stamp}.json"
+            with open(filepath, "w", encoding="utf-8") as f:
+                json.dump(report_dict, f, ensure_ascii=False, indent=4)
+            print(f"Отчет сохранен в JSON {filepath}")
+            return str(filepath.resolve())
+
+        if fmt == "csv":
+            filepath = REPORTS_DIR / f"{filename_prefix}_{stamp}.csv"
+            with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
+                writer = csv.writer(f)
+                writer.writerow(["Наименование отчёта", header.get("report_name", "")])
+                writer.writerow(["Дата и время формирования", header.get("generated_at", "")])
+                writer.writerow(["Сформировал", header.get("generated_by", "")])
+                writer.writerow(["Параметры", params_str])
+                writer.writerow([])
+
+                rows = report_dict.get("data", [])
+                if not rows:
+                    writer.writerow(["Данные отсутствуют"])
+                    print(f"Отчет {filename_prefix} пуст (сохранен в {filepath})")
+                    return str(filepath.resolve())
+
+                keys = list(rows[0].keys())
+                dict_writer = csv.DictWriter(f, fieldnames=keys)
+                dict_writer.writeheader()
+                dict_writer.writerows(rows)
+
+            print(f"Отчет сохранен в CSV, {filepath}")
+            return str(filepath.resolve())
+
+        if fmt == "xlsx":
+            return self._export_xlsx(report_dict, filename_prefix)
+
+        raise ValueError(f"Неподдерживаемый формат выгрузки: {export_format}")
 
 if __name__ == "__main__":
     rep = LibraryReports()

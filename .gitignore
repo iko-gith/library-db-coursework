@@ -21,3 +21,4 @@ backups/*.log
 !backups/.gitkeep
 *.json
 *.csv
+reports_out/

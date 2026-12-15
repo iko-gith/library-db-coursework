@@ -380,8 +380,9 @@ class LibraryService:
         export_format: str | None = None,
         **kwargs: Any,
     ) -> Any:
-        self._require_role(("admin", "librarian"))
-        rep = reports.LibraryReports()
+        user = self._require_role(("admin", "librarian"))
+        generated_by = f"{user.get('username')} (роль: {user.get('role')})"
+        rep = reports.LibraryReports(generated_by=generated_by)
         try:
             mapping = {
                 "debtors": rep.report_debtors,
