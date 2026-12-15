@@ -1,24 +1,32 @@
-__pycache__/
-*.py[cod]
+# Python
 *$py.class
-venv/
-env/
+*.py[cod]
+__pycache__/
 .venv/
+env/
+venv/
+
+# Среда, конфигурация
 .env
+*.json
 config.json
-*.sqlite3
+
+# Дата-базы, бекап
 *.db
-backups/*.sql
-backups/*.dump
-.idea/
-.vscode/
-*.swp
-*.swo
-.DS_Store
-.~lock.*#
+*.sqlite3
+!backups/.gitkeep
 backups/*.dump
 backups/*.log
-!backups/.gitkeep
-*.json
+backups/*.sql
+
+# Дата, отчет
 *.csv
 reports_out/
+
+# Изменения
+.DS_Store
+.idea/
+.vscode/
+*.swo
+*.swp
+.~lock.*#
