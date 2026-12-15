@@ -2,6 +2,11 @@ import logging
 import os
 import subprocess
 import sys
+import json
+import smtplib
+import urllib.request
+
+from email.message import EmailMessage
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -84,19 +89,29 @@ def rotate_backups(logger: logging.Logger, retention_days: int = 7) -> None:
     logger.info(f"Ротация завершена (срок хранения: {retention_days} дн., удалено файлов: {removed})")
 
 
-def restore_backup(dump_path: Path, target_db: str, logger: logging.Logger) -> bool:
+def restore_backup(
+    dump_path: Path,
+    target_db: str,
+    logger: logging.Logger,
+    db_user: str | None = None,
+    db_password: str | None = None,
+) -> bool:
     if not dump_path.exists():
         logger.error(f"Файл бэкапа не найден: {dump_path}")
         return False
 
+    user = db_user or str(getattr(config, "DB_USER", "postgres"))
+    password = db_password if db_password is not None else str(getattr(config, "DB_PASSWORD", ""))
+
     env = os.environ.copy()
-    env["PGPASSWORD"] = str(getattr(config, "DB_PASSWORD", ""))
+    if password:
+        env["PGPASSWORD"] = password
 
     cmd = [
         "pg_restore",
         "-h", str(getattr(config, "DB_HOST", "localhost")),
         "-p", str(getattr(config, "DB_PORT", 5432)),
-        "-U", str(getattr(config, "DB_USER", "postgres")),
+        "-U", user,
         "-d", target_db,
         "--no-owner",
         "--no-privileges",
@@ -112,10 +127,99 @@ def restore_backup(dump_path: Path, target_db: str, logger: logging.Logger) -> b
         logger.error(f"Ошибка восстановления в '{target_db}': {err_msg}")
         return False
 
+def notify_admin_error(message: str, logger: logging.Logger) -> None:
+    logger.error("Ошибка резервного копирования: %s", message)
+
+    webhook_url = str(getattr(config, "BACKUP_ALERT_WEBHOOK_URL", "") or "").strip()
+    admin_email = str(getattr(config, "BACKUP_ALERT_ADMIN_EMAIL", "") or "").strip()
+    smtp_host = str(getattr(config, "SMTP_HOST", "") or "").strip()
+
+    if webhook_url:
+        try:
+            payload = json.dumps({"text": f"[library_db backup error] {message}"}).encode("utf-8")
+            req = urllib.request.Request(
+                webhook_url,
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                logger.info("Уведомление администратору отправлено (HTTP %s)", resp.status)
+        except Exception as exc:
+            logger.error("Не удалось отправить уведомление администратору: %s", exc)
+
+    if admin_email and smtp_host:
+        try:
+            smtp_port = int(getattr(config, "SMTP_PORT", 587) or 587)
+            smtp_user = str(getattr(config, "SMTP_USER", "") or "").strip()
+            smtp_password = str(getattr(config, "SMTP_PASSWORD", "") or "")
+            smtp_from = str(getattr(config, "SMTP_FROM", "") or smtp_user or "backup@localhost").strip()
+
+            msg = EmailMessage()
+            msg["Subject"] = "Ошибка резервного копирования БД library_db"
+            msg["From"] = smtp_from
+            msg["To"] = admin_email
+            msg.set_content(message)
+
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                server.starttls()
+                if smtp_user and smtp_password:
+                    server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+            logger.info("Письмо с ошибкой бэкапа отправлено администратору на %s", admin_email)
+        except Exception as exc:
+            logger.error("Не удалось отправить email администратору: %s", exc)
+
+
+def upload_backup_to_remote(dump_path: Path, logger: logging.Logger) -> bool:
+    enabled = bool(getattr(config, "BACKUP_REMOTE_ENABLED", False))
+    if not enabled:
+        logger.warning(
+            "Удалённая отправка отключена (BACKUP_REMOTE_ENABLED=false), файл %s оставлен локально",
+            dump_path.name,
+        )
+        return True
+
+    host = str(getattr(config, "BACKUP_REMOTE_HOST", "") or "").strip()
+    user = str(getattr(config, "BACKUP_REMOTE_USER", "") or "").strip()
+    port = int(getattr(config, "BACKUP_REMOTE_PORT", 22) or 22)
+    remote_dir = str(getattr(config, "BACKUP_REMOTE_DIR", "") or "").strip()
+    ssh_key = str(getattr(config, "BACKUP_SSH_KEY", "") or "").strip()
+
+    if not host or not user or not remote_dir:
+        notify_admin_error(
+            "Не заданы BACKUP_REMOTE_HOST, BACKUP_REMOTE_USER или BACKUP_REMOTE_DIR при включённой отправке",
+            logger,
+        )
+        return False
+
+    cmd = ["scp", "-P", str(port), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
+    if ssh_key:
+        cmd.extend(["-i", ssh_key])
+    cmd.extend([str(dump_path), f"{user}@{host}:{remote_dir.rstrip('/')}/{dump_path.name}"])
+
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        logger.info("Резервная копия %s передана на %s@%s:%s", dump_path.name, user, host, remote_dir)
+        return True
+    except subprocess.CalledProcessError as exc:
+        err_msg = exc.stderr.strip() if exc.stderr else str(exc)
+        notify_admin_error(f"Сбой передачи {dump_path.name} на {user}@{host} ({err_msg})", logger)
+        return False
+    except FileNotFoundError:
+        notify_admin_error("Утилита scp не найдена", logger)
+        return False
+
 
 if __name__ == "__main__":
     log = setup_logger()
     retention = int(getattr(config, "BACKUP_RETENTION_DAYS", 7))
     created = create_backup(log)
-    if created:
-        rotate_backups(log, retention_days=retention)
+    if not created:
+        notify_admin_error("Не удалось создать локальный дамп базы данных", log)
+        sys.exit(1)
+
+    if not upload_backup_to_remote(created, log):
+        sys.exit(1)
+
+    rotate_backups(log, retention_days=retention)
