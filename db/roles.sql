@@ -83,7 +83,7 @@ TO lib_role_reader;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public
 TO lib_role_librarian, lib_role_admin;
 
-GRANT lib_role_admin, lib_role_librarian, lib_role_reader
+GRANT lib_role_librarian, lib_role_reader
 TO library_app_user;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public
