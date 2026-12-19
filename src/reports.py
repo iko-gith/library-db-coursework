@@ -3,7 +3,7 @@ from pathlib import Path
 import csv
 import json
 from datetime import datetime
-from sqlalchemy import create_engine, func, desc, case
+from sqlalchemy import create_engine, func, desc, case, cast, Date
 from sqlalchemy.orm import sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -13,6 +13,7 @@ sys.path.append(str(BASE_DIR))
 from src.config import config
 from src.models import Loan, BookCopy, Edition, Reader, LibraryCard, Fine, Supplier, Supply, StorageLocation
 from openpyxl import Workbook
+from typing import Any
 
 class LibraryReports:
     def __init__(self, generated_by: str | None = None):
@@ -32,6 +33,7 @@ class LibraryReports:
             "generated_by": self.generated_by,
         }
 
+    @staticmethod
     def _format_generated_by(user: dict[str, Any] | None) -> str:
         if not user:
             return "Неавторизованный сеанс"
@@ -72,6 +74,7 @@ class LibraryReports:
         wb.save(filepath)
         print(f"Отчет сохранен в XLSX: {filepath}")
         return str(filepath.resolve())
+
     def report_debtors(self, export_format=None):
         today = datetime.now().date()
         results = (
