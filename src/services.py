@@ -406,5 +406,10 @@ class LibraryService:
             raise ServiceError(
                 "Не удалось создать резервную копию. Подробности в backups/backup.log."
             )
+        if not backup.upload_backup_to_remote(created, log):
+            raise ServiceError(
+                "Локальный дамп создан, отправка на удалённый узел не удалась. "
+                "Подробности в backups/backup.log."
+            )
         backup.rotate_backups(log, retention_days=retention)
         return created
