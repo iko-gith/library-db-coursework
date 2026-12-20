@@ -42,18 +42,23 @@ def setup_logger() -> logging.Logger:
 
 def create_backup(logger: logging.Logger) -> Path | None:
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    db_name   = getattr(config, "DB_NAME", "library_db")
-    filename  = BACKUP_DIR / f"{db_name}_{timestamp}.dump"
+    db_host = os.getenv("DB_HOST") or str(getattr(config, "DB_HOST", "db"))
+    db_port = os.getenv("DB_PORT") or str(getattr(config, "DB_PORT", 5432))
+    db_name = os.getenv("DB_NAME") or str(getattr(config, "DB_NAME", "library_db"))
+    db_user = os.getenv("DB_USER") or str(getattr(config, "DB_USER", "postgres"))
+    db_password = os.getenv("DB_PASSWORD") or str(getattr(config, "DB_PASSWORD", ""))
+
+    filename = BACKUP_DIR / f"{db_name}_{timestamp}.dump"
 
     env = os.environ.copy()
-    env["PGPASSWORD"] = str(getattr(config, "DB_PASSWORD", ""))
+    env["PGPASSWORD"] = db_password
 
     cmd = [
         "pg_dump",
-        "-h", str(getattr(config, "DB_HOST", "localhost")),
-        "-p", str(getattr(config, "DB_PORT", 5432)),
-        "-U", str(getattr(config, "DB_USER", "postgres")),
-        "-d", str(db_name),
+        "-h", db_host,
+        "-p", db_port,
+        "-U", db_user,
+        "-d", db_name,
         "-F", "c",
         "-f", str(filename),
     ]
@@ -100,8 +105,18 @@ def restore_backup(
         logger.error(f"Файл бэкапа не найден: {dump_path}")
         return False
 
-    user = db_user or str(getattr(config, "DB_USER", "postgres"))
-    password = db_password if db_password is not None else str(getattr(config, "DB_PASSWORD", ""))
+    db_host = os.getenv("DB_HOST") or str(getattr(config, "DB_HOST", "db"))
+    db_port = os.getenv("DB_PORT") or str(getattr(config, "DB_PORT", 5432))
+    user = (
+        db_user
+        or os.getenv("DB_USER")
+        or str(getattr(config, "DB_USER", "postgres"))
+    )
+    password = (
+        db_password
+        if db_password is not None
+        else (os.getenv("DB_PASSWORD") or str(getattr(config, "DB_PASSWORD", "")))
+    )
 
     env = os.environ.copy()
     if password:
@@ -109,8 +124,8 @@ def restore_backup(
 
     cmd = [
         "pg_restore",
-        "-h", str(getattr(config, "DB_HOST", "localhost")),
-        "-p", str(getattr(config, "DB_PORT", 5432)),
+        "-h", db_host,
+        "-p", db_port,
         "-U", user,
         "-d", target_db,
         "--no-owner",
