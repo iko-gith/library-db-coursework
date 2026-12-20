@@ -4,7 +4,12 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+raw_url = os.getenv("TEST_DATABASE_URL", "")
+DATABASE_URL = (
+    raw_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    if raw_url.startswith("postgresql://")
+    else raw_url
+)
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="TEST_DATABASE_URL не задан")
 
 
