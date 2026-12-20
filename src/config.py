@@ -37,12 +37,12 @@ class Config:
 
     @property
     def DATABASE_URL(self) -> str:
-        user     = getattr(self, 'DB_USER', 'postgres')
-        password = getattr(self, 'DB_PASSWORD', 'postgres')
-        host     = getattr(self, 'DB_HOST', 'localhost')
-        port     = getattr(self, 'DB_PORT', '5432')
-        name     = getattr(self, 'DB_NAME', 'library_db')
+        user     = os.getenv("DB_USER") or getattr(self, "DB_USER", "postgres")
+        password = os.getenv("DB_PASSWORD") or getattr(self, "DB_PASSWORD", "postgres")
+        host     = os.getenv("DB_HOST") or getattr(self, "DB_HOST", "localhost")
+        port     = os.getenv("DB_PORT") or getattr(self, "DB_PORT", "5432")
+        name     = os.getenv("DB_NAME") or getattr(self, "DB_NAME", "library_db")
 
-        return f"postgresql://{user}:{password}@{host}:{port}/{name}"
+        return f"postgresql+psycopg2://{user}:{password}@{host}:{port}/{name}"
 
 config = Config()
