@@ -12,12 +12,25 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent
 
 
 def get_conn():
+    host = os.getenv("DB_HOST") or getattr(config, "DB_HOST", "localhost")
+    port = int(os.getenv("DB_PORT") or getattr(config, "DB_PORT", 5432))
+    database = os.getenv("DB_NAME") or getattr(config, "DB_NAME", "library_test")
+    user = (
+        os.getenv("DB_ADMIN_USER")
+        or os.getenv("DB_USER")
+        or getattr(config, "DB_USER", "postgres")
+    )
+    password = (
+        os.getenv("DB_ADMIN_PASSWORD")
+        or os.getenv("DB_PASSWORD")
+        or getattr(config, "DB_PASSWORD", "")
+    )
     return psycopg2.connect(
-        host=config.DB_HOST,
-        port=config.DB_PORT,
-        database=config.DB_NAME,
-        user=os.getenv("DB_ADMIN_USER", config.DB_USER),
-        password=os.getenv("DB_ADMIN_PASSWORD", config.DB_PASSWORD),
+        host=host,
+        port=port,
+        database=database,
+        user=user,
+        password=password,
     )
 
 
