@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+jinja2
+python-multipart
+itsdangerous
+sqlalchemy
+psycopg2-binary
+bcrypt
+python-dotenv
+openpyxl
+Faker
