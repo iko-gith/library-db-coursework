@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
@@ -229,10 +228,16 @@ def run_report_route(
             file_path = Path(str(result)).resolve()
             if not file_path.is_file() or REPORTS_DIR not in file_path.parents:
                 raise ServiceError("Не удалось подготовить файл отчёта для скачивания")
+
+            media_types = {
+                "json": "application/json; charset=utf-8",
+                "csv": "text/csv; charset=utf-8",
+                "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            }
             return FileResponse(
                 path=str(file_path),
                 filename=file_path.name,
-                media_type="application/octet-stream",
+                media_type=media_types.get(target_fmt, "application/octet-stream"),
             )
 
         return _render_dashboard(request, service, report_result=result)
