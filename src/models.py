@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, Numeric, ForeignKey, CheckConstraint, Text, Boolean
+from sqlalchemy import Column, Integer, String, Date, Numeric, ForeignKey, CheckConstraint, Text, Boolean, DateTime, func
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -31,6 +31,7 @@ class Edition(Base):
     __tablename__ = 'edition'
 
     id           = Column(Integer,     primary_key=True, autoincrement=True)
+    isbn         = Column(String(20),  nullable=True)
     title        = Column(String(255), nullable=False)
     publish_year = Column(Integer,     nullable=False)
     publisher_id = Column(Integer,     ForeignKey('publisher.id', ondelete='RESTRICT'), nullable=False)
@@ -149,10 +150,13 @@ class Loan(Base):
     """Выдача"""
     __tablename__ = 'loan'
 
-    id          = Column(Integer, primary_key=True, autoincrement=True)
-    issue_date  = Column(Date,    nullable=False)
-    due_date    = Column(Date,    nullable=False)
-    return_date = Column(Date,    nullable=True)
+    id                  = Column(Integer,                 primary_key=True, autoincrement=True)
+    renewals_count      = Column(Integer,                 nullable=False, default=0)
+    is_overdue_snapshot = Column(Boolean,                 nullable=False, default=False)
+    created_at          = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    issue_date          = Column(Date,                    nullable=False)
+    due_date            = Column(Date,                    nullable=False)
+    return_date         = Column(Date,                    nullable=True)
 
     book_copy_id    = Column(Integer, ForeignKey('book_copy.id', ondelete='RESTRICT'), nullable=False)
     library_card_id = Column(Integer, ForeignKey('library_card.id', ondelete='RESTRICT'), nullable=False)
@@ -168,10 +172,11 @@ class Reservation(Base):
     """Бронирование"""
     __tablename__ = 'reservation'
 
-    id               = Column(Integer,    primary_key=True, autoincrement=True)
-    reservation_date = Column(Date,       nullable=False)
-    valid_until      = Column(Date,       nullable=False)
-    status           = Column(String(30), nullable=False, default='активна')
+    id               = Column(Integer,                 primary_key=True, autoincrement=True)
+    created_at       = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    reservation_date = Column(Date,                    nullable=False)
+    valid_until      = Column(Date,                    nullable=False)
+    status           = Column(String(30),              nullable=False, default='активна')
 
     library_card_id = Column(Integer, ForeignKey('library_card.id', ondelete='CASCADE'), nullable=False)
     edition_id      = Column(Integer, ForeignKey('edition.id', ondelete='CASCADE'), nullable=False)
