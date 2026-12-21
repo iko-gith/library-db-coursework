@@ -30,3 +30,6 @@ reports_out/
 *.swo
 *.swp
 .~lock.*#
+
+.coverage
+coverage.xml
