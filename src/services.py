@@ -390,6 +390,7 @@ class LibraryService:
                 "storage": rep.report_storage_load,
                 "supplies": rep.report_supplies_by_supplier,
                 "history": rep.report_reader_history,
+                "frequent": rep.report_frequent_borrowers
             }
             if report_key not in mapping:
                 raise ServiceError(f"Неизвестный отчёт '{report_key}'.")

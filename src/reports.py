@@ -16,11 +16,14 @@ from openpyxl import Workbook
 from typing import Any
 
 class LibraryReports:
-    def __init__(self, generated_by: str | None = None):
+    def __init__(self, generated_by: str | dict[str, Any] | None = None):
         engine = create_engine(config.DATABASE_URL)
         SessionLocal = sessionmaker(bind=engine)
         self.session = SessionLocal()
-        self.generated_by = generated_by or "Неизвестный пользователь"
+        if isinstance(generated_by, dict):
+            self.generated_by = self._format_generated_by(generated_by)
+        else:
+            self.generated_by = generated_by or "Неизвестный пользователь"
 
     def close(self):
         self.session.close()
@@ -84,28 +87,27 @@ class LibraryReports:
                 Reader.phone,
                 Edition.title,
                 Loan.due_date,
-                (today - Loan.due_date).label('days_overdue')
             )
-            .join(LibraryCard,                Loan.library_card_id == LibraryCard.id)
-            .join(Reader,                     LibraryCard.reader_id == Reader.id)
-            .join(BookCopy,                   Loan.book_copy_id == BookCopy.id)
-            .join(Edition,                    BookCopy.edition_id == Edition.id)
-            .filter(Loan.return_date == None, Loan.due_date < today)
+            .join(LibraryCard, Loan.library_card_id == LibraryCard.id)
+            .join(Reader, LibraryCard.reader_id == Reader.id)
+            .join(BookCopy, Loan.book_copy_id == BookCopy.id)
+            .join(Edition, BookCopy.edition_id == Edition.id)
+            .filter(Loan.return_date.is_(None), Loan.due_date < today)
             .all()
         )
 
         data = [
             {
-                "loan_id":      r.id,
-                "reader_name":  r.full_name,
-                "phone":        r.phone,
-                "book_title":   r.title,
-                "due_date":     str(r.due_date),
-                "days_overdue": r.days_overdue
+                "loan_id": r.id,
+                "reader_name": r.full_name,
+                "phone": r.phone,
+                "book_title": r.title,
+                "due_date": str(r.due_date),
+                "days_overdue": (today - r.due_date).days,
             }
             for r in results
         ]
-        
+
         report = {"header": self._get_header("Список должников"), "data": data}
         return self._export(report, "debtors", export_format)
 
@@ -206,6 +208,40 @@ class LibraryReports:
         ]
         report = {"header": self._get_header("История выдач читателя", {"card_number": card_number}), "data": data}
         return self._export(report, f"reader_history_{card_number}", export_format)
+
+    def report_frequent_borrowers(self, min_loans: int = 2, export_format=None):
+        results = (
+            self.session.query(
+                Reader.id,
+                Reader.full_name,
+                Reader.phone,
+                func.count(Loan.id).label("loan_count"),
+            )
+            .join(LibraryCard, Loan.library_card_id == LibraryCard.id)
+            .join(Reader, LibraryCard.reader_id == Reader.id)
+            .group_by(Reader.id, Reader.full_name, Reader.phone)
+            .having(func.count(Loan.id) >= min_loans)
+            .order_by(desc("loan_count"), Reader.full_name)
+            .all()
+        )
+
+        data = [
+            {
+                "reader_id": r.id,
+                "reader_name": r.full_name,
+                "phone": r.phone,
+                "loan_count": int(r.loan_count),
+            }
+            for r in results
+        ]
+        report = {
+            "header": self._get_header(
+                f"Читатели с числом выдач не менее {min_loans}",
+                {"min_loans": min_loans},
+            ),
+            "data": data,
+        }
+        return self._export(report, "frequent_borrowers", export_format)
 
     def _export(self, report_dict: dict, filename_prefix: str, export_format: str | None):
         if export_format is None:
