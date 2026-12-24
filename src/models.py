@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, Numeric, ForeignKey, CheckConstraint, Text, Boolean, DateTime, func
+from sqlalchemy import Column, Integer, String, Date, Numeric, ForeignKey, CheckConstraint, Text, Boolean, DateTime, func, Table
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -42,7 +42,6 @@ class Edition(Base):
     reservations = relationship("Reservation", back_populates="edition", cascade="all, delete-orphan")
 
 
-from sqlalchemy import Table
 edition_author = Table(
     'edition_author',
     Base.metadata,

@@ -19,7 +19,10 @@ from src.services import LibraryService, ServiceError
 
 app = FastAPI(title="Библиотека, ИС учёта фонда")
 
-secret_key = os.getenv("WEB_SECRET_KEY") or secrets.token_hex(32)
+secret_key = os.getenv("WEB_SECRET_KEY")
+if not secret_key:
+    secret_key = secrets.token_hex(32)
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=secret_key,

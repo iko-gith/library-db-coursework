@@ -105,6 +105,11 @@ class LibraryService:
                 user.password_hash = hash_password(new_password)
                 session.commit()
                 logger.info("Пароль изменён (user=%s)", user.username)
+                return {
+                    "user_id": user.id,
+                    "username": user.username,
+                    "changed": True,
+                }
             except ServiceError:
                 session.rollback()
                 raise
@@ -326,14 +331,11 @@ class LibraryService:
         user = self._require_role(("admin", "librarian", "reader"))
         if hold_days <= 0:
             raise ServiceError("Срок действия брони должен быть положительным.")
-        if (
-            user["role"] == "reader"
-            and user.get("card_number")
-            and user["card_number"] != card_number
-        ):
-            raise ServiceError(
-                "Читатель может оформлять бронь только на свой читательский билет."
-            )
+        if user["role"] == "reader":
+            if not user.get("card_number") or user["card_number"] != card_number:
+                raise ServiceError(
+                    "Читатель может оформлять бронь только на свой читательский билет."
+                )
 
         with self.get_session() as session:
             try:

@@ -148,9 +148,9 @@ class LibraryReports:
                 "hall":          r.hall,
                 "rack":          r.rack,
                 "shelf":         r.shelf,
-                "total_copies":  r.total_copies or 0,
+                "total_copies":  int(r.total_copies or 0),
                 "issued_copies": int(r.issued_copies or 0),
-                "free_copies":   (r.total_copies or 0) - int(r.issued_copies or 0)
+                "free_copies":   int(r.total_copies or 0) - int(r.issued_copies or 0),
             }
             for r in results
         ]
