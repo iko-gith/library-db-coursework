@@ -25,7 +25,6 @@ def generate_test_data():
     print("Генерация тестовых данных")
 
     try:
-        # 1. Читатели
         print(f"Создание {config.NUM_READERS} читателей...")
         reader_ids = []
         for _ in range(config.NUM_READERS):
@@ -40,7 +39,7 @@ def generate_test_data():
             r_id = cursor.fetchone()[0]
             reader_ids.append(r_id)
 
-            card_number = f"CARD-2026-{fake.unique.random_number(digits=5, fix_len=True)}"
+            card_number = f"CARD-2026-{r_id:06d}-{random.randint(10, 99)}"
             issue_date = fake.date_between(start_date='-1y', end_date='today')
             expiry_date = issue_date + timedelta(days=365)
 
@@ -91,10 +90,11 @@ def generate_test_data():
             if return_date and return_date > due_date:
                 days_late = (return_date - due_date).days
                 fine_amount = days_late * config.FINE_RATE_PER_DAY
+                payment_date = return_date if random.random() < 0.7 else None
                 cursor.execute(
                     """INSERT INTO fine (reason, amount, payment_date, loan_id)
                        VALUES (%s, %s, %s, %s);""",
-                    ("Просрочка возврата книги", fine_amount, return_date, loan_id)
+                    ("Просрочка возврата книги", fine_amount, payment_date, loan_id),
                 )
 
 
